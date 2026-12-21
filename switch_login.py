@@ -147,3 +147,23 @@ class SwitchLogin:
         storage = self.find_form('input[name^="shib_idp_ls_success."]')
         if storage is not None:
             self.storage(storage)
+
+        release = self.document().select_one('form#consent-form:has([name="_eventId_proceed"])')
+        if release is not None:
+            self.release_attributes(release)
+            storage = self.find_form('input[name^="shib_idp_ls_success."]')
+            if storage is not None:
+                self.storage(storage)
+
+    def release_attributes(self, form):
+        # SWITCH keeps the "share my data with this service" answer in browser storage, which a device login never
+        # has, so it asks on every sign-in. Accept it only on SWITCH's own page and only for CSCS.
+        action = urlsplit(self.form_action(form))
+        if (urlsplit(self.page.url).hostname != SWITCH_HOST or action.hostname != SWITCH_HOST
+                or form.get("method", "get").upper() != "POST"):
+            raise RuntimeError("Unexpected SWITCH data release form")
+        if "The service CSCS " not in " ".join(self.document().get_text(" ").split()):
+            raise RuntimeError("SWITCH data release page is not for CSCS")
+        data = [(field["name"], field.get("value", "")) for field in form.select('input[type="hidden"][name]')]
+        proceed = form.select_one('[name="_eventId_proceed"]')
+        self.request("POST", self.form_action(form), data + [("_eventId_proceed", proceed.get("value", ""))])

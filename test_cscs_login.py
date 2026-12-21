@@ -73,6 +73,26 @@ class SwitchLoginTests(TestCase):
                 login.request("POST", "https://login.eduid.ch/login", {"j_password": "test-password"})
         self.assertEqual(request.call_count, 1)
 
+    def test_accepts_the_switch_data_release_for_cscs_only(self):
+        url = "https://login.eduid.ch/idp/profile/oidc/authorize?execution=e1s4"
+        html = """<p>The service\n <b>{name}</b>\n with Switch edu-ID is requesting the following permissions:</p>
+            <form id="consent-form" action="/idp/profile/oidc/authorize?execution=e1s4" method="post">
+            <input type="hidden" name="_shib_idp_consentIds" value="a"><input type="hidden" name="_shib_idp_consentIds" value="b">
+            <button type="submit" name="_eventId_proceed" value="Accept">Accept</button>
+            <button type="submit" name="_eventId_AttributeReleaseRejected" value="Reject">Reject</button></form>"""
+        login = SwitchLogin()
+        login.page = SimpleNamespace(url=url, text=html.format(name="CSCS"))
+        with patch.object(login, "request") as request:
+            login.release_attributes(login.document().select_one("form"))
+        request.assert_called_once_with("POST", url, [
+            ("_shib_idp_consentIds", "a"), ("_shib_idp_consentIds", "b"), ("_eventId_proceed", "Accept")])
+
+        login.page = SimpleNamespace(url=url, text=html.format(name="Other"))
+        with patch.object(login, "request") as request:
+            with self.assertRaisesRegex(RuntimeError, "not for CSCS"):
+                login.release_attributes(login.document().select_one("form"))
+        request.assert_not_called()
+
 
 if __name__ == "__main__":
     main()
